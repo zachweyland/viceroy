@@ -45,6 +45,10 @@ final class WebCoordinator: NSObject {
     private func openExternally(_ url: URL) {
         guard let scheme = url.scheme?.lowercased(),
               ["http", "https", "mailto", "tel"].contains(scheme) else { return }
+        #if DEBUG
+        // Testing over ssh: log instead of opening the browser on someone's screen.
+        if UserDefaults.standard.bool(forKey: "NoExternalOpen") { return DebugHook.shared.log("external \(url.absoluteString)") }
+        #endif
         NSWorkspace.shared.open(url)
     }
 
@@ -62,7 +66,10 @@ extension WebCoordinator: WKNavigationDelegate {
             return decisionHandler(.allow)
         }
         let modifiedClick = action.navigationType == .linkActivated && action.modifierFlags.contains(.command)
-        if modifiedClick || !Policy.isInApp(url) {
+        // Popups get the narrower rule: a sign-in or bank-link window that wanders onto
+        // Monarch's website hands that page to the browser.
+        let allowed = popup(for: webView) == nil ? Policy.isInApp(url) : Policy.allowsPopup(url)
+        if modifiedClick || !allowed {
             openExternally(url)
             decisionHandler(.cancel)
             // A popup that was only ever going to show an outside page has nothing left to show.
@@ -103,7 +110,7 @@ extension WebCoordinator: WKUIDelegate {
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let url = action.request.url
         let blank = url == nil || url?.absoluteString.isEmpty == true || url?.absoluteString == "about:blank"
-        if !blank && !Policy.isInApp(url) {
+        if !blank && !Policy.allowsPopup(url) {
             if let url { openExternally(url) }
             return nil
         }

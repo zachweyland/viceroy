@@ -23,6 +23,20 @@ enum Policy {
         return inAppDomains.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
+    /// Monarch hosts that are the app itself. The rest of monarch.com (www, help, blog…) is
+    /// Monarch's website, which reads better in a real browser than in a popup window.
+    private static let monarchAppHosts = ["app.monarch.com", "api.monarch.com"]
+
+    /// Whether a new window (target=_blank, window.open) may open inside the app: sign-in,
+    /// bank linking, payments and the app's own pages. Everything else goes to the browser.
+    static func allowsPopup(_ url: URL?) -> Bool {
+        guard isInApp(url), let host = url?.host?.lowercased() else { return isInApp(url) }
+        if host == "monarch.com" || host.hasSuffix(".monarch.com") {
+            return monarchAppHosts.contains(host)
+        }
+        return true
+    }
+
     /// Look like Safari, so Google sign-in doesn't refuse us as an embedded browser.
     /// Appended to WebKit's own user agent, which already matches Safari's apart from this tail.
     static var safariApplicationName: String {
