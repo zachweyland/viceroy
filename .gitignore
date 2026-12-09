@@ -1,0 +1,6 @@
+build/
+dist/
+reference/
+local.env
+.DS_Store
+*.private-dev-tool

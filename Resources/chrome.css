@@ -1,0 +1,22 @@
+/* Window chrome adjustments for app.monarch.com. Kept cheap on purpose: no :has(), no universal
+   selectors. State comes from Monarch's own attributes; only __fullscreen is ours (set natively). */
+
+/* The traffic lights sit where Monarch's sidebar logo was, so hide that logo in every state
+   (expanded, collapsing, collapsed rail). A copy is shown before the page title instead. */
+[data-sidebar] svg[aria-label="Monarch home"],
+button[aria-label="Expand navigation"] > * { visibility: hidden; }
+
+#__homelogo {
+  all: unset; display: inline-flex; align-items: center; cursor: pointer;
+  margin-right: 10px; border-radius: 6px; padding: 2px; flex: none;
+}
+#__homelogo svg { width: 22px; height: 19px; display: block; }
+#__homelogo:hover { opacity: .75; }
+
+/* Collapsed sidebar: move the page title clear of the traffic lights. Keyed to Monarch's own
+   data-pinned attribute, which flips the moment the sidebar starts to open or close, and eased
+   with the sidebar's own timing so the title moves with it instead of jumping afterwards. */
+[data-sidebar] ~ * [class~="group/header"] {
+  transition: padding-left .3s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+html:not(.__fullscreen) [data-sidebar][data-pinned="false"] ~ * [class~="group/header"] { padding-left: 26px; }
