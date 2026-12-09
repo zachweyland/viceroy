@@ -115,15 +115,29 @@ if [ $NOTARIZE = 1 ]; then
   xcrun stapler staple "$APP"
   spctl -a -vv "$APP"
 
-  # The disk image: the app next to a shortcut to /Applications.
+  # The disk image: the app next to a shortcut to /Applications, laid out over a background
+  # (scripts/dmg-background.swift) by dmgbuild. Without dmgbuild, a plain image.
   DMG="$OUT/$NAME-$VERSION.dmg"
-  STAGE="$OUT/dmg"
-  rm -rf "$STAGE" "$DMG"
-  mkdir -p "$STAGE"
-  ditto "$APP" "$STAGE/$NAME.app"
-  ln -s /Applications "$STAGE/Applications"
-  hdiutil create -volname "$NAME" -srcfolder "$STAGE" -fs HFS+ -format ULFO -ov "$DMG" >/dev/null
-  rm -rf "$STAGE"
+  rm -f "$DMG"
+  DMGBUILD="$(command -v dmgbuild || true)"
+  if [ -z "$DMGBUILD" ]; then
+    [ -x "$OUT/.venv/bin/dmgbuild" ] || { python3 -m venv "$OUT/.venv" && "$OUT/.venv/bin/pip" -q install dmgbuild; } || true
+    [ -x "$OUT/.venv/bin/dmgbuild" ] && DMGBUILD="$OUT/.venv/bin/dmgbuild"
+  fi
+  if [ -n "$DMGBUILD" ]; then
+    xcrun swift scripts/dmg-background.swift "$OUT/background.png" "$OUT/background@2x.png" >/dev/null
+    "$DMGBUILD" -s scripts/dmg-settings.py -D app="$APP" -D background="$OUT/background.png" \
+      -D volume_icon="$APP/Contents/Resources/AppIcon.icns" "$NAME" "$DMG" >/dev/null
+  else
+    echo "note: dmgbuild not available (pip install dmgbuild); making a plain disk image"
+    STAGE="$OUT/dmg"
+    rm -rf "$STAGE"
+    mkdir -p "$STAGE"
+    ditto "$APP" "$STAGE/$NAME.app"
+    ln -s /Applications "$STAGE/Applications"
+    hdiutil create -volname "$NAME" -srcfolder "$STAGE" -fs HFS+ -format ULFO -ov "$DMG" >/dev/null
+    rm -rf "$STAGE"
+  fi
   codesign --force --timestamp ${KC_ARGS[@]+"${KC_ARGS[@]}"} --sign "$SIGN_IDENTITY" "$DMG"
   echo "Notarizing the disk image…"
   xcrun notarytool submit "$DMG" "${NOTARY[@]}" --wait --timeout 30m
