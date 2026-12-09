@@ -20,3 +20,9 @@ button[aria-label="Expand navigation"] > * { visibility: hidden; }
   transition: padding-left .3s cubic-bezier(0.3, 0.9, 0.3, 1);
 }
 html:not(.__fullscreen) [data-sidebar][data-pinned="false"] ~ * [class~="group/header"] { padding-left: 26px; }
+
+/* Monarch's menus lock scrolling by putting overflow: hidden on <body> while they're open. In
+   WebKit that makes <body> a scroll container, so the sidebar's sticky footer (the account
+   button) re-anchors to it and jumps to the top of the window. overflow: clip stops scrolling
+   just the same without creating a scroll container. */
+body[style*="overflow: hidden"] { overflow: clip !important; }

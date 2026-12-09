@@ -68,6 +68,22 @@ final class DebugHook {
             frame.size = NSSize(width: size[0], height: size[1])
             window.setFrame(frame, display: true)
         }
+        // "record": [frames, intervalSeconds] saves <id>-000.png, <id>-001.png, … in the background
+        // (started after `js` below has been kicked off, so it captures what the script does).
+        if let rec = cmd["record"] as? [Double], rec.count == 2 {
+            let frames = Int(rec[0]), interval = rec[1]
+            let scale = cmd["snapshotScale"] as? Double ?? 1
+            for i in 0..<frames {
+                DispatchQueue.main.asyncAfter(deadline: .now() + interval * Double(i)) { [self] in
+                    let config = WKSnapshotConfiguration()
+                    config.snapshotWidth = NSNumber(value: Double(web.bounds.width) * scale)
+                    web.takeSnapshot(with: config) { image, _ in
+                        guard let image, let png = Self.png(image, pixelWidth: Int(web.bounds.width * scale)) else { return }
+                        try? png.write(to: self.dir.appendingPathComponent(String(format: "%@-%03d.png", id, i)))
+                    }
+                }
+            }
+        }
         if let point = cmd["click"] as? [Double], point.count == 2 {
             click(at: NSPoint(x: point[0], y: point[1]), in: window)
         }
