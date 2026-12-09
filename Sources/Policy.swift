@@ -8,7 +8,7 @@ enum Policy {
     /// Google/Apple sign-in pages it opens in popups.
     private static let inAppDomains = [
         "monarch.com", "monarchmoney.com",
-        "plaid.com", "mx.com", "mxcdn.net", "finicity.com",
+        "plaid.com", "mx.com", "mxcdn.net", "moneydesktop.com", "finicity.com", "akoya.com",
         "google.com", "apple.com", "stripe.com",
     ]
 
@@ -35,6 +35,18 @@ enum Policy {
             return monarchAppHosts.contains(host)
         }
         return true
+    }
+
+    /// Bank-linking services. A window they open (the bank's own sign-in, for OAuth banks like
+    /// Wells Fargo) must stay in the app and may go anywhere until it closes, since the bank
+    /// redirects back to the service when you're done.
+    private static let bankLinkDomains = [
+        "plaid.com", "finicity.com", "mx.com", "mxcdn.net", "moneydesktop.com", "akoya.com",
+    ]
+
+    static func isBankLink(host: String?) -> Bool {
+        guard let host = host?.lowercased(), !host.isEmpty else { return false }
+        return bankLinkDomains.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
     /// Look like Safari, so Google sign-in doesn't refuse us as an embedded browser.

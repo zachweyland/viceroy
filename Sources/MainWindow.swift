@@ -20,6 +20,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         var debugFlags = "window.__chromeDebug = true;"
         if UserDefaults.standard.string(forKey: "ResizeHold") == "NO" { debugFlags += " window.__noResizeHold = true;" }
         content.addUserScript(WKUserScript(source: debugFlags, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Lets a test open a window from inside a cross-origin frame (e.g. a bank-link iframe).
+        content.addUserScript(WKUserScript(source: "addEventListener('message', (e) => { if (e.data && e.data.__debugOpen) window.open(e.data.__debugOpen, '_blank', 'width=520,height=760'); });",
+                                           injectionTime: .atDocumentStart, forMainFrameOnly: false))
         #endif
         // Before any page script, so Monarch's ResizeObservers are the held kind.
         content.addUserScript(WKUserScript(source: Self.resource("resize", "js"), injectionTime: .atDocumentStart, forMainFrameOnly: true))

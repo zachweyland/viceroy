@@ -42,6 +42,11 @@ final class WebCoordinator: NSObject {
 
     func popupClosed(_ popup: PopupWindowController) { popups.remove(popup) }
 
+    #if DEBUG
+    var popupSummary: [String] { popups.map { "\($0.bankFlow ? "bank" : "plain") \($0.webView.url?.absoluteString ?? "-")" } }
+    func closeAllPopups() { popups.forEach { $0.close() } }
+    #endif
+
     private func openExternally(_ url: URL) {
         guard let scheme = url.scheme?.lowercased(),
               ["http", "https", "mailto", "tel"].contains(scheme) else { return }
@@ -68,12 +73,17 @@ extension WebCoordinator: WKNavigationDelegate {
         let modifiedClick = action.navigationType == .linkActivated && action.modifierFlags.contains(.command)
         // Popups get the narrower rule: a sign-in or bank-link window that wanders onto
         // Monarch's website hands that page to the browser.
-        let allowed = popup(for: webView) == nil ? Policy.isInApp(url) : Policy.allowsPopup(url)
+        let sourcePopup = popup(for: webView)
+        let web = url.scheme?.lowercased() == "http" || url.scheme?.lowercased() == "https"
+        let allowed = sourcePopup == nil ? Policy.isInApp(url) : (sourcePopup!.bankFlow && web) || Policy.allowsPopup(url)
+        #if DEBUG
+        DebugHook.shared.log("\(sourcePopup == nil ? "main" : sourcePopup!.bankFlow ? "bank popup" : "popup") nav \(url.absoluteString.prefix(120)) allowed=\(allowed)")
+        #endif
         if modifiedClick || !allowed {
             openExternally(url)
             decisionHandler(.cancel)
             // A popup that was only ever going to show an outside page has nothing left to show.
-            if let popup = popup(for: webView), webView.url == nil || webView.url?.absoluteString == "about:blank" {
+            if let popup = sourcePopup, webView.url == nil || webView.url?.absoluteString == "about:blank" {
                 popup.close()
             }
             return
@@ -109,18 +119,25 @@ extension WebCoordinator: WKUIDelegate {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let url = action.request.url
+        // Opened by a bank-link service (from its frame, or starting on its site): a bank sign-in.
+        let bankFlow = Policy.isBankLink(host: action.sourceFrame.securityOrigin.host) || Policy.isBankLink(host: url?.host)
+        #if DEBUG
+        DebugHook.shared.log("new window \(url?.absoluteString ?? "nil") from \(action.sourceFrame.securityOrigin.host) bank=\(bankFlow) allowed=\(bankFlow || Policy.allowsPopup(url))")
+        #endif
         let blank = url == nil || url?.absoluteString.isEmpty == true || url?.absoluteString == "about:blank"
-        if !blank && !Policy.allowsPopup(url) {
+        if !blank && !bankFlow && !Policy.allowsPopup(url) {
             if let url { openExternally(url) }
             return nil
         }
         let size = NSSize(width: windowFeatures.width?.doubleValue ?? 520,
                           height: windowFeatures.height?.doubleValue ?? 760)
-        let popup = PopupWindowController(configuration: configuration, size: size, parent: webView.window)
-        attach(popup.webView)
-        popups.insert(popup)
-        popup.showWindow(nil)
-        return popup.webView
+        let opener = popup(for: webView)
+        let window = PopupWindowController(configuration: configuration, size: size, parent: webView.window)
+        window.bankFlow = bankFlow || (opener?.bankFlow ?? false)
+        attach(window.webView)
+        popups.insert(window)
+        window.showWindow(nil)
+        return window.webView
     }
 
     func webViewDidClose(_ webView: WKWebView) {
@@ -182,6 +199,8 @@ extension WebCoordinator: WKUIDelegate {
 /// A sign-in or bank-link popup window.
 final class PopupWindowController: NSWindowController, NSWindowDelegate {
     let webView: AppWebView
+    /// A bank's sign-in opened by a bank-link service: it may navigate anywhere until it closes.
+    var bankFlow = false
 
     init(configuration: WKWebViewConfiguration, size: NSSize, parent: NSWindow?) {
         webView = AppWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)

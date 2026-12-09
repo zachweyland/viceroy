@@ -60,6 +60,7 @@ final class DebugHook {
         case "show": main.showWindow(nil)
         case "hide": window.performClose(nil)
         case "fullscreen": window.toggleFullScreen(nil)
+        case "closePopups": WebCoordinator.shared.closeAllPopups()
         default: break
         }
         if let size = cmd["resize"] as? [Double], size.count == 2 {
@@ -99,6 +100,7 @@ final class DebugHook {
                 let r = sv.convert(b.frame, to: nil)
                 return "x=\(Int(r.minX)) top=\(Int(window.frame.height - r.maxY)) w=\(Int(r.width)) h=\(Int(r.height))"
             }
+            out["popups"] = WebCoordinator.shared.popupSummary
             out["events"] = events
             events.removeAll()
             if let json = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
