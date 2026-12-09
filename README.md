@@ -40,9 +40,9 @@ small native wrapper (Swift + WKWebView, under 3 MB) that makes the web app feel
 
 ## Install
 
-Download the latest `Viceroy-x.y.z.zip` from [Releases](https://github.com/zachweyland/viceroy/releases),
-unzip it and move **Viceroy.app** to Applications. Releases are signed with a Developer ID and
-notarized by Apple. Universal binary; requires macOS 13 Ventura or later.
+Download `Viceroy-x.y.z.dmg` from [Releases](https://github.com/zachweyland/viceroy/releases),
+open it and drag Viceroy to Applications. It's signed and notarized by Apple, runs natively on
+Apple Silicon and Intel Macs, and needs macOS 13 Ventura or later.
 
 ## Privacy
 
@@ -62,7 +62,7 @@ scripts/build.sh --debug        # debug build with the Web Inspector enabled
 ```
 
 To sign and notarize your own build, set these in the environment or in a `local.env` file
-(git-ignored), then run `scripts/build.sh --notarize`:
+(git-ignored), then run `scripts/build.sh --notarize` to get a notarized `build/Viceroy-x.y.z.dmg`:
 
 ```sh
 SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"

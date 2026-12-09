@@ -3,7 +3,7 @@
 #
 #   scripts/build.sh                 release build, signed if an identity is available, else ad-hoc
 #   scripts/build.sh --debug         debug build (".debug" bundle id, Web Inspector, test hook)
-#   scripts/build.sh --notarize      release build, then notarize, staple and zip for distribution
+#   scripts/build.sh --notarize      release build, notarized, in a notarized disk image (build/<Name>-<version>.dmg)
 #   scripts/build.sh --monarch-icon  use Monarch's own logo as the icon (downloaded now, never committed)
 #   scripts/build.sh --install       copy the result to /Applications
 #
@@ -102,20 +102,34 @@ else
 fi
 codesign --verify --strict "$APP"
 
-# 5. Notarize, staple and zip.
+# 5. Notarize and staple the app, then wrap it in a signed, notarized disk image.
 if [ $NOTARIZE = 1 ]; then
   if [ -n "${NOTARY_PROFILE:-}" ]; then NOTARY=(--keychain-profile "$NOTARY_PROFILE")
   else NOTARY=(--key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"); fi
-  ZIP="$OUT/$NAME-$VERSION.zip"
+  ZIP="$OUT/notarize.zip"
   rm -f "$ZIP"
   ditto -c -k --keepParent "$APP" "$ZIP"
-  echo "Notarizing…"
+  echo "Notarizing the app…"
   xcrun notarytool submit "$ZIP" "${NOTARY[@]}" --wait --timeout 30m
+  rm -f "$ZIP"
   xcrun stapler staple "$APP"
   spctl -a -vv "$APP"
-  rm -f "$ZIP"
-  ditto -c -k --keepParent "$APP" "$ZIP"   # re-zip so the download carries the stapled ticket
-  shasum -a 256 "$ZIP"
+
+  # The disk image: the app next to a shortcut to /Applications.
+  DMG="$OUT/$NAME-$VERSION.dmg"
+  STAGE="$OUT/dmg"
+  rm -rf "$STAGE" "$DMG"
+  mkdir -p "$STAGE"
+  ditto "$APP" "$STAGE/$NAME.app"
+  ln -s /Applications "$STAGE/Applications"
+  hdiutil create -volname "$NAME" -srcfolder "$STAGE" -fs HFS+ -format ULFO -ov "$DMG" >/dev/null
+  rm -rf "$STAGE"
+  codesign --force --timestamp ${KC_ARGS[@]+"${KC_ARGS[@]}"} --sign "$SIGN_IDENTITY" "$DMG"
+  echo "Notarizing the disk image…"
+  xcrun notarytool submit "$DMG" "${NOTARY[@]}" --wait --timeout 30m
+  xcrun stapler staple "$DMG"
+  spctl -a -vv -t open --context context:primary-signature "$DMG"
+  shasum -a 256 "$DMG"
 fi
 
 if [ $INSTALL = 1 ]; then
